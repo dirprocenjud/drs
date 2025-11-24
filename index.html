@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Painel de Processos — Nova Planilha (Ajustado)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body{min-height:100vh;margin:0;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;background: linear-gradient(180deg, #072D4B 0%, #0F3B58 55%, #EAF2F8 100%);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+    .wrapper { max-width:1200px; margin:32px auto; padding:24px; box-sizing:border-box; }
+    .card { background: #fff; border-radius:12px; box-shadow: 0 8px 20px rgba(2,6,23,0.12); padding:18px; }
+    h1 { color:#0b2540; }
+    .muted { color:#6b7280; }
+    .progress-wrap { height:28px; background: #eef6ff; border-radius:999px; overflow:hidden; border:1px solid rgba(59,130,246,0.08); }
+    .progress-fill { height:100%; background: linear-gradient(90deg,#1e88ff,#3b82f6); width:0%; transition: width 600ms ease; }
+    .mini-bar{height:12px;background:#f1f5f9;border-radius:999px;overflow:hidden}
+    .mini-fill{height:100%;transition:width 400ms ease;background:linear-gradient(90deg,#1e88ff,#3b82f6)}
+    .dropdown-panel { position:absolute; z-index:80; background:#fff; border-radius:10px; box-shadow:0 10px 30px rgba(2,6,23,0.12); width:320px; max-height:300px; overflow:auto; padding:8px; border:1px solid #eef2ff; }
+    .checkbox-row { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:6px; }
+    .checkbox-row:hover{ background:#f8fafc; }
+    table { width:100%; border-collapse:collapse; min-width:0; }
+    thead th { background:#fbfdff; text-align:left; padding:12px; position:sticky; top:0; z-index:10; border-bottom:1px solid #eef2ff; }
+    tbody td { padding:12px; border-bottom:1px solid #f1f5f9; vertical-align:middle; }
+    tr.cumprido td { background:linear-gradient(90deg, rgba(34,197,94,0.04), transparent); }
+    #spinnerOverlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; z-index:2000; background:rgba(6,10,15,0.32); visibility:hidden; opacity:0; transition:opacity 180ms ease, visibility 180ms; }
+    #spinnerOverlay.show{ visibility:visible; opacity:1; }
+    .spinner { width:86px;height:86px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#0b3a55,#124a72);box-shadow:0 18px 40px rgba(2,6,23,0.26); }
+    .spinner .dot { width:10px; height:10px; background:#fff; border-radius:50%; margin:0 4px; animation:spinbounce 1s infinite ease-in-out; opacity:0.95; }
+    .spinner .dot:nth-child(2) { animation-delay:0.08s }
+    .spinner .dot:nth-child(3) { animation-delay:0.16s }
+    @keyframes spinbounce { 0% { transform:translateY(0); opacity:0.6 } 50% { transform:translateY(-8px); opacity:1 } 100% { transform:translateY(0); opacity:0.6 } }
+    html,body { overflow-x:hidden; }
+
+    /* ----- AJUSTE DE ALINHAMENTO DAS TABELAS ----- */
+    #tabelaProcessos th {
+      text-align: left !important;
+      padding: 10px 14px !important;
+    }
+    #tabelaProcessos td {
+      padding: 10px 14px !important;
+      text-align: left;
+      vertical-align: middle;
+    }
+    #tabelaProcessos td.text-center,
+    #tabelaProcessos th.text-center {
+      text-align: center !important;
+    }
+    #tabelaProcessos {
+      table-layout: auto;
+      width: 100%;
+    }
+
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <div id="spinnerOverlay">
+      <div class="spinner">
+        <div style="display:flex;align-items:center;gap:6px;"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+      </div>
+    </div>
+
+    <div id="tela-inicial" class="card max-w-2xl mx-auto text-center">
+      <h1 class="text-2xl font-bold mb-1">Painel de Processos</h1>
+      <p class="muted text-sm mb-4">Digite sua senha para acessar o painel</p>
+      <div class="space-y-3">
+        <!-- Apenas senha -->
+        <input id="senhaUsuario" type="password" placeholder="Senha" class="w-full p-3 border rounded-lg" />
+        <div class="flex gap-3">
+          <button id="btnEntrar" onclick="entrarPainel()" class="flex-1 bg-gradient-to-r from-blue-600 to-blue-500 text-white rounded-lg px-4 py-2 hover:from-blue-700">Entrar</button>
+        </div>
+        <p id="erroEntrada" class="text-sm text-red-600 hidden mt-2"></p>
+      </div>
+    </div>
+
+    <div id="painel" class="hidden space-y-4">
+      <div class="flex items-start justify-between">
+        <div>
+          <h2 class="text-2xl font-bold text-white">Painel de Processos</h2>
+          <p id="ultimaAtualizacao" class="muted text-sm text-white/80 mt-1">Última atualização: —</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <button onclick="voltarTelaInicial()" class="bg-white/90 text-gray-800 px-3 py-2 rounded-lg hover:bg-white">⬅ Voltar</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="card"><div class="muted text-sm">Total de Processos</div><div id="totalProcessos" class="text-3xl font-bold mt-3">0</div></div>
+        <div class="card"><div class="muted text-sm">Cumpridos</div><div id="totalCumpridos" class="text-3xl font-bold text-green-600 mt-3">0</div></div>
+        <div class="card"><div class="muted text-sm">Pendentes</div><div id="totalPendentes" class="text-3xl font-bold text-yellow-600 mt-3">0</div></div>
+      </div>
+
+      <div class="card">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+          <div class="relative">
+            <label class="muted text-xs">Período (semana)</label>
+            <select id="filtroPeriodo" class="w-full p-3 border rounded-lg"></select>
+          </div>
+
+          <div class="relative">
+            <label class="muted text-xs">Origem</label>
+            <div id="toggle-origem" class="p-3 border rounded-lg cursor-pointer" onclick="openDropdown('origem')">Todos</div>
+            <div id="dropdown-origem" class="dropdown-panel hidden" style="left:0;"><input class="w-full p-2 border rounded-md mb-2" placeholder="Pesquisar..." oninput="searchDropdown('origem', this.value)"><div class="checkbox-row"><input type="checkbox" id="origem-checkall" onchange="toggleAll('origem', this.checked)"><label for="origem-checkall" class="muted text-xs ml-2">Selecionar todos</label></div><div id="list-origem"></div></div>
+          </div>
+
+          <div class="relative">
+            <label class="muted text-xs">Unidade</label>
+            <div id="toggle-unidade" class="p-3 border rounded-lg cursor-pointer" onclick="openDropdown('unidade')">Todas</div>
+            <div id="dropdown-unidade" class="dropdown-panel hidden" style="left:0;"><input class="w-full p-2 border rounded-md mb-2" placeholder="Pesquisar..." oninput="searchDropdown('unidade', this.value)"><div class="checkbox-row"><input type="checkbox" id="unidade-checkall" onchange="toggleAll('unidade', this.checked)"><label for="unidade-checkall" class="muted text-xs ml-2">Selecionar todos</label></div><div id="list-unidade"></div></div>
+          </div>
+
+          <div class="relative">
+            <label class="muted text-xs">Status (mudança_tarefa)</label>
+            <div id="toggle-status" class="p-3 border rounded-lg cursor-pointer" onclick="openDropdown('status')">Todos</div>
+            <div id="dropdown-status" class="dropdown-panel hidden" style="left:0;"><input class="w-full p-2 border rounded-md mb-2" placeholder="Pesquisar..." oninput="searchDropdown('status', this.value)"><div class="checkbox-row"><input type="checkbox" id="status-checkall" onchange="toggleAll('status', this.checked)"><label for="status-checkall" class="muted text-xs ml-2">Selecionar todos</label></div><div id="list-status"></div></div>
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <div class="flex items-center justify-between">
+            <div class="muted">Cumpridos</div>
+            <div class="muted text-sm"><span id="labelPercent">0%</span></div>
+          </div>
+          <div class="mt-2 progress-wrap"><div id="globalProgress" class="progress-fill" style="width:0%"></div></div>
+          <div class="flex justify-between mt-2 muted text-sm"><div>Concluídos: <span id="labelCumpridos">0</span></div><div>Total: <span id="labelTotal">0</span></div></div>
+        </div>
+
+      </div>
+
+      <div class="card">
+        <div class="flex items-center justify-between mb-4">
+          <div class="muted text-sm">Visualização: <strong id="viewLabel">—</strong></div>
+          <div id="evolControls" class="flex items-center gap-4 hidden">
+            <div class="muted text-sm">Evolução (%):</div>
+            <input id="evolMin" type="range" min="0" max="100" value="0" class="w-36" />
+            <input id="evolMax" type="range" min="0" max="100" value="100" class="w-36" />
+            <div class="muted text-sm">Intervalo: <span id="evMinLabel">0</span>% — <span id="evMaxLabel">100</span>%</div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto" style="max-width:100%;"><table id="tabelaProcessos" class="min-w-full text-sm"></table></div>
+      </div>
+
+    </div>
+  </div>
+
+<script>
+// -------- CONFIG --------
+const scriptURL = 'https://script.google.com/macros/s/AKfycbzvXd_UlvSyTDPWjDTShBIdmPFys6Br5FHCv9Lh0k34hwmoIeYBLuoaZwQqQfu4ZmTB/exec';
+// ------------------------
+
+/* limpeza do console para evitar lentidão visual por logs antigos */
+console.clear();
+
+let dadosPlanilha = [];
+let periodoFieldName = null;
+let filtros = { origem: new Set(), unidade: new Set(), status: new Set() };
+let currentView = null;
+let usuarioEntrada = '';
+let _isApplying = false;
+let _debounce = null;
+const DEBOUNCE_MS = 120;
+
+const telaInicial = document.getElementById('tela-inicial');
+const painel = document.getElementById('painel');
+const erroEntrada = document.getElementById('erroEntrada');
+const filtroPeriodo = document.getElementById('filtroPeriodo');
+const listOrigem = document.getElementById('list-origem');
+const listUnidade = document.getElementById('list-unidade');
+const listStatus = document.getElementById('list-status');
+const toggleOrigem = document.getElementById('toggle-origem');
+const toggleUnidade = document.getElementById('toggle-unidade');
+const toggleStatus = document.getElementById('toggle-status');
+const ultimaAtualizacaoEl = document.getElementById('ultimaAtualizacao');
+const totalProcessosEl = document.getElementById('totalProcessos');
+const totalCumpridosEl = document.getElementById('totalCumpridos');
+const totalPendentesEl = document.getElementById('totalPendentes');
+const labelPercent = document.getElementById('labelPercent');
+const globalProgress = document.getElementById('globalProgress');
+const labelCumpridos = document.getElementById('labelCumpridos');
+const labelTotal = document.getElementById('labelTotal');
+const tabelaProcessos = document.getElementById('tabelaProcessos');
+const viewLabel = document.getElementById('viewLabel');
+const evolControls = document.getElementById('evolControls');
+const evolMin = document.getElementById('evolMin');
+const evolMax = document.getElementById('evolMax');
+const evMinLabel = document.getElementById('evMinLabel');
+const evMaxLabel = document.getElementById('evMaxLabel');
+const spinnerOverlay = document.getElementById('spinnerOverlay');
+
+function showSpinner(){ spinnerOverlay.classList.add('show'); }
+function hideSpinner(){ spinnerOverlay.classList.remove('show'); }
+function esc(s){ if(s===null||s===undefined) return ''; return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+/* debounceApply — usa currentView + usuarioEntrada para reaplicar filtros corretamente */
+function debounceApply(){
+  if(_debounce) clearTimeout(_debounce);
+  _debounce = setTimeout(() => {
+    aplicarFiltros(currentView, usuarioEntrada);
+  }, DEBOUNCE_MS);
+}
+
+function openDropdown(key){ ['origem','unidade','status'].forEach(k => { const el = document.getElementById('dropdown-'+k); if(k !== key) el.classList.add('hidden'); }); const dd = document.getElementById('dropdown-'+key); dd.classList.toggle('hidden'); const inEl = dd.querySelector('input'); if(inEl) setTimeout(()=> inEl.focus(), 60); }
+function searchDropdown(key, q){ const rows = document.querySelectorAll(`#dropdown-${key} .checkbox-row`); rows.forEach(r => { const txt = r.textContent.toLowerCase(); r.style.display = txt.includes(q.toLowerCase()) ? 'flex' : 'none'; }); }
+function buildList(key, arr){ const container = document.getElementById('list-'+key); container.innerHTML = ''; arr.forEach(v => { const row = document.createElement('div'); row.className = 'checkbox-row'; const id = `${key}-opt-${btoa(unescape(encodeURIComponent(v))).replace(/=+$/,'')}`; const chk = document.createElement('input'); chk.type='checkbox'; chk.id = id; chk.value = v; const lbl = document.createElement('label'); lbl.htmlFor = id; lbl.className = 'text-sm text-gray-700'; lbl.textContent = v; const handler = ()=> { toggleOption(key, v, chk.checked); }; chk.addEventListener('change', handler); chk._handler = handler; row.appendChild(chk); row.appendChild(lbl); container.appendChild(row); }); const allChk = document.getElementById(key+'-checkall'); if(allChk) allChk.checked = false; updateToggleLabel(key); }
+function toggleAll(key, checked){ const inputs = Array.from(document.querySelectorAll(`#list-${key} input[type=checkbox]`)); inputs.forEach(i => { i.removeEventListener('change', i._handler); }); inputs.forEach(ch => { ch.checked = checked; if(checked) filtros[key].add(ch.value); else filtros[key].delete(ch.value); }); inputs.forEach(ch => { ch._handler = ()=>{ toggleOption(key, ch.value, ch.checked); }; ch.addEventListener('change', ch._handler); }); updateToggleLabel(key); debounceApply(); }
+function toggleOption(key, value, checked){ if(checked) filtros[key].add(value); else filtros[key].delete(value); const visible = Array.from(document.querySelectorAll(`#list-${key} input[type=checkbox]`)).filter(ch=> ch.parentElement.style.display !== 'none'); const allVisibleChecked = visible.length && visible.every(ch=> ch.checked); const allChk = document.getElementById(key+'-checkall'); if(allChk) allChk.checked = !!allVisibleChecked; updateToggleLabel(key); debounceApply(); }
+function updateToggleLabel(key){ const el = document.getElementById('toggle-'+key); const arr = Array.from(filtros[key]); if(!arr.length) { if(key==='origem') el.textContent = 'Todos'; else if(key==='unidade') el.textContent = 'Unidade'; else el.textContent = 'Status'; } else if(arr.length === 1) el.textContent = arr[0]; else el.textContent = `${arr.length} selecionados`; }
+
+function detectPeriodoField(data){ if(!data || !data.length) return null; const keys = Object.keys(data[0]); const candidate = keys.find(k => /period|períod|período|intervalo|range|data|semana/i.test(k)); return candidate || null; }
+function selectMostRecentPeriod(data, field){ if(!field) return null; const vals = data.map(r => r[field]).filter(Boolean).map(String); if(!vals.length) return null; const parsed = vals.map(v=>{ const s = v.trim(); const iso = Date.parse(s); if(!isNaN(iso)) return { original:s, time:iso }; const m = s.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/); if(m){ const day=+m[1], month=+m[2]-1, year=+m[3]; return { original:s, time: new Date(year,month,day).getTime() }; } return { original:s, time: null }; }); const withTimes = parsed.filter(p=>p.time!==null); if(withTimes.length){ withTimes.sort((a,b)=>b.time - a.time); return withTimes[0].original; } const uniq = Array.from(new Set(vals)).sort().reverse(); return uniq[0]; }
+
+async function fetchDados(){ const res = await fetch(scriptURL); if(!res.ok) throw new Error('Falha ao acessar Apps Script: ' + res.status); const json = await res.json(); let dados = [], ultima = null; if(Array.isArray(json)) dados = json; else if(json.dados || json.data) { dados = json.dados || json.data; } else { const arr = Object.values(json).find(v => Array.isArray(v)); if(arr) dados = arr; } if(json.ultimaAtualizacao) ultima = json.ultimaAtualizacao; if(json.ultima_atualizacao) ultima = json.ultima_atualizacao; return { dados, ultima }; }
+
+/* entrarPainel: reutiliza dados pré-carregados para reduzir fetchs duplicados */
+async function entrarPainel() {
+  const senha = document.getElementById('senhaUsuario').value.trim();
+  erroEntrada.classList.add('hidden');
+
+  if (!senha) {
+    erroEntrada.textContent = 'Digite a senha.';
+    erroEntrada.classList.remove('hidden');
+    return;
+  }
+
+  showSpinner();
+  telaInicial.classList.add('hidden');
+  painel.classList.add('hidden');
+
+  try {
+    // Reusar dados já carregados (initPreload)
+    if(!Array.isArray(dadosPlanilha) || !dadosPlanilha.length){
+      const resp = await fetchDados();
+      dadosPlanilha = Array.isArray(resp.dados) ? resp.dados : [];
+      if(resp.ultima) ultimaAtualizacaoEl.textContent = 'Última atualização: ' + resp.ultima;
+    }
+
+    if (!dadosPlanilha.length) {
+      alert('Nenhum dado encontrado.');
+      voltarTelaInicial();
+      return;
+    }
+
+    const perfil = validarEntrada(senha);
+    if (!perfil) {
+      erroEntrada.textContent = 'Senha não encontrada.';
+      erroEntrada.classList.remove('hidden');
+      voltarTelaInicial();
+      return;
+    }
+
+    currentView = perfil.tipo;
+    usuarioEntrada = perfil.identificacao;
+    viewLabel.textContent = perfil.tipo;
+
+    if (perfil.tipo === 'Equipe' || perfil.tipo === 'Diretoria') {
+      evolControls.classList.remove('hidden');
+    } else {
+      evolControls.classList.add('hidden');
+    }
+
+    aplicarFiltros(perfil.tipo, perfil.identificacao);
+    painel.classList.remove('hidden');
+  } catch (e) {
+    alert('Erro: ' + (e && e.message ? e.message : e));
+    voltarTelaInicial();
+  } finally {
+    hideSpinner();
+  }
+}
+
+function validarEntrada(senhaDigitada) {
+  if (!senhaDigitada) return null;
+  // Diretoria (senha fixa)
+  if (senhaDigitada === 'DRSDIAMANTE') {
+    return { tipo: 'Diretoria', identificacao: 'Diretoria' };
+  }
+
+  // Equipe — senha igual ao nome do gestor (case-insensitive)
+  const gestorMatch = dadosPlanilha.find(r =>
+    String(r.gestor || r.GESTOR || r.Gestor || '').toLowerCase() === senhaDigitada.toLowerCase()
+  );
+  if (gestorMatch) {
+    return { tipo: 'Equipe', identificacao: senhaDigitada };
+  }
+
+  // Servidor — senha igual ao campo 'senha' (ex: CPF)
+  const servidorMatch = dadosPlanilha.find(r =>
+    String(r.senha || r.SENHA || '').trim() === senhaDigitada
+  );
+  if (servidorMatch) {
+    return {
+      tipo: 'Servidor',
+      identificacao: String(servidorMatch.servidor || servidorMatch.SERVIDOR || servidorMatch.Servidor || '')
+    };
+  }
+
+  return null;
+}
+
+/* aplicarFiltros: aplica filtros e garante que os contadores reflitam os dados renderizados */
+function aplicarFiltros(tipo, entrada){
+  if(_isApplying) return;
+  _isApplying = true;
+  try {
+    const periodoSel = filtroPeriodo && filtroPeriodo.value ? filtroPeriodo.value : null;
+    const fOrig = filtros.origem.size ? filtros.origem : null;
+    const fUni = filtros.unidade.size ? filtros.unidade : null;
+    const fSta = filtros.status.size ? filtros.status : null;
+
+    let filtrados = dadosPlanilha.filter(r=>{
+      if(periodoFieldName && periodoSel && String(r[periodoFieldName]) !== String(periodoSel)) return false;
+      const orig = r.origem || r.ORIGEM || r.Origem || '';
+      const uni = r.unidade_judiciaria || r.UNIDADE_JUDICIARIA || r.unidade || '';
+      const sta = r.mudança_tarefa || r.mudanca_tarefa || r.mudanca || r['mudança_tarefa'] || r['mudanca_tarefa'] || '';
+      if(fOrig && !fOrig.has(String(orig))) return false;
+      if(fUni && !fUni.has(String(uni))) return false;
+      if(fSta && !fSta.has(String(sta))) return false;
+      return true;
+    });
+
+    // Escolher o conjunto 'toCount' que será usado nos contadores
+    let toCount = filtrados;
+
+    if(tipo === 'Servidor'){
+      const filtrServidor = filtrados.filter(r => String((r.servidor||r.SERVIDOR||r.Servidor||'')).toLowerCase() === (entrada||'').toLowerCase());
+      renderServidor(filtrServidor);
+      toCount = filtrServidor;
+    } else if(tipo === 'Equipe'){
+      const filtrEquipe = filtrados.filter(r => String((r.gestor||r.GESTOR||r.Gestor||'')).toLowerCase() === (entrada||'').toLowerCase());
+      renderEquipe(filtrEquipe);
+      toCount = filtrEquipe;
+    } else if(tipo === 'Diretoria'){
+      renderDiretoria(filtrados);
+      toCount = filtrados;
+    } else {
+      // Se não há tipo definido, mostrar diretoria por padrão
+      renderDiretoria(filtrados);
+      toCount = filtrados;
+    }
+
+    // Atualiza os contadores com o conjunto real usado na visualização
+    updateGlobalProgress(toCount);
+
+  } finally {
+    _isApplying = false;
+  }
+}
+
+function isCumpridoVal(txt){ if(!txt && txt!==0) return false; const s = String(txt).toLowerCase(); return /cumprid|conclu|finaliz|fechado|resolvid/i.test(s); }
+
+function updateGlobalProgress(dados){ const total = dados.length; const cumpridos = dados.filter(r=> isCumpridoVal(r['mudança_tarefa'] || r['mudanca_tarefa'] || r.mudança_tarefa || '')).length; const pct = total === 0 ? 0 : Math.round((cumpridos/total)*100); labelPercent.textContent = pct + '%'; globalProgress.style.width = pct + '%'; labelCumpridos.textContent = cumpridos; labelTotal.textContent = total; totalProcessosEl.textContent = total; totalCumpridosEl.textContent = cumpridos; totalPendentesEl.textContent = total - cumpridos; }
+
+function renderServidor(dados){ // only ORIGEM, UNIDADE, NPU, MUDANÇA_TAREFA (with filtro ativo already available)
+  const headers = ["ORIGEM","UNIDADE","NPU","MUDANCA_TAREFA"];
+  let html = `<thead><tr>${headers.map(h=>`<th class="p-2">${h}</th>`).join('')}</tr></thead><tbody>`;
+  if(!dados.length) html += `<tr><td colspan="${headers.length}" class="p-3 muted">Nenhum registro encontrado</td></tr>`;
+  else {
+    dados.forEach(r=>{
+      const status = r['mudança_tarefa'] || r['mudanca_tarefa'] || r.mudança_tarefa || '';
+      const cls = isCumpridoVal(status) ? 'cumprido' : '';
+      const origem = esc(r.origem||r.ORIGEM||'');
+      const npu = esc(r.npu||r.NPU||'');
+      const uni = esc(r.unidade_judiciaria||r.UNIDADE_JUDICIARIA||r.unidade||'');
+      html += `<tr class="${cls}">${[origem,uni,npu,esc(status)].map(c=>`<td class="p-2">${c}</td>`).join('')}</tr>`;
+    });
+  }
+  html += '</tbody>';
+  tabelaProcessos.innerHTML = html;
+}
+
+function renderEquipe(dados){ // group by servidor and show: nome do servidor, quantidade listados, cumpridos, evolucao (%)
+  const map = new Map();
+  dados.forEach(r=>{
+    const servidor = (r.servidor||r.SERVIDOR||r.Servidor||'Sem Servidor');
+    const key = String(servidor);
+    if(!map.has(key)) map.set(key, { total:0, cumpridos:0 });
+    const it = map.get(key);
+    it.total += 1;
+    if(isCumpridoVal(r['mudança_tarefa'] || r['mudanca_tarefa'] || r.mudança_tarefa)) it.cumpridos += 1;
+  });
+  const arr = Array.from(map.entries()).map(([k,v]) => ({ servidor:k, total:v.total, cumpridos:v.cumpridos, pct: v.total ? Math.round((v.cumpridos/v.total)*100) : 0 }));
+  const min = Number(evolMin.value || 0), max = Number(evolMax.value || 100);
+  evMinLabel.textContent = min; evMaxLabel.textContent = max;
+  const filtered = arr.filter(it => it.pct >= min && it.pct <= max).sort((a,b)=>b.pct - a.pct);
+  const headers = ["Nome do Servidor","Quantidade Listados","Cumpridos","Evolução (%)"];
+  let html = `<thead><tr>${headers.map(h=>`<th class="p-2">${h}</th>`).join('')}</tr></thead><tbody>`;
+  if(!filtered.length) html += `<tr><td colspan="${headers.length}" class="p-3 muted">Nenhum servidor no intervalo</td></tr>`;
+  filtered.forEach(it=>{ html += `<tr><td class="p-2">${esc(it.servidor)}</td><td class="p-2 text-center">${it.total}</td><td class="p-2 text-center">${it.cumpridos}</td><td class="p-2 text-center">${it.pct}%</td></tr>`; });
+  html += '</tbody>';
+  tabelaProcessos.innerHTML = html;
+}
+
+function renderDiretoria(dados){ const map = new Map(); dados.forEach(r=>{ const gestor = r.gestor || r.GESTOR || r.Gestor || 'Sem Gestor'; if(!map.has(gestor)) map.set(gestor, { servidores:new Set(), total:0, cumpridos:0 }); const it = map.get(gestor); if(r.servidor) it.servidores.add(r.servidor); it.total += 1; if(isCumpridoVal(r['mudança_tarefa'] || r['mudanca_tarefa'] || r.mudança_tarefa)) it.cumpridos += 1; }); const arr = Array.from(map.entries()).map(([k,v]) => ({ gestor:k, servidores:v.servidores.size, total:v.total, cumpridos:v.cumpridos, pct: v.total ? Math.round((v.cumpridos/v.total)*100) : 0 })); const min = Number(evolMin.value || 0), max = Number(evolMax.value || 100); evMinLabel.textContent = min; evMaxLabel.textContent = max; const filtered = arr.filter(it => it.pct >= min && it.pct <= max).sort((a,b)=>b.pct - a.pct);
+  const headers = ["Supervisor (Gestor)","Servidores","Cumpridos","Total","% Evolução","Evolução Visual"]; let html = `<thead><tr>${headers.map(h=>`<th class="p-2">${h}</th>`).join('')}</tr></thead><tbody>`; if(!filtered.length) html += `<tr><td colspan="${headers.length}" class="p-3 muted">Nenhum supervisor no intervalo</td></tr>`; filtered.forEach(it=>{ html += `<tr><td class="p-2">${esc(it.gestor)}</td><td class="p-2 text-center">${it.servidores}</td><td class="p-2 text-center">${it.cumpridos}</td><td class="p-2 text-center">${it.total}</td><td class="p-2 text-center">${it.pct}%</td><td class="p-2"><div class="mini-bar"><div class="mini-fill" style="width:${it.pct}%"></div></div></td></tr>`; }); html += '</tbody>'; tabelaProcessos.innerHTML = html; }
+
+// listeners
+evolMin.addEventListener('input', ()=> { if(Number(evolMin.value) > Number(evolMax.value)) evolMax.value = evolMin.value; evMinLabel.textContent = evolMin.value; evMaxLabel.textContent = evolMax.value; debounceApply(); });
+evolMax.addEventListener('input', ()=> { if(Number(evolMax.value) < Number(evolMin.value)) evolMin.value = evolMax.value; evMinLabel.textContent = evolMin.value; evMaxLabel.textContent = evolMax.value; debounceApply(); });
+if(filtroPeriodo) filtroPeriodo.addEventListener('change', ()=> debounceApply());
+
+document.addEventListener('click', (e)=> { if(!e.target.closest('.dropdown-panel') && !e.target.closest('[id^="toggle-"]')){ ['origem','unidade','status'].forEach(k => { const dd = document.getElementById('dropdown-'+k); if(dd) dd.classList.add('hidden'); }); } });
+
+(async function initPreload(){ try { const {dados, ultima} = await fetchDados(); if(Array.isArray(dados) && dados.length){ dadosPlanilha = dados; if(ultima) ultimaAtualizacaoEl.textContent = 'Última atualização: ' + ultima; periodoFieldName = detectPeriodoField(dadosPlanilha); if(periodoFieldName){ const unique = Array.from(new Set(dadosPlanilha.map(r=>r[periodoFieldName]).filter(Boolean))).sort((a,b)=>String(a).localeCompare(String(b))); filtroPeriodo.innerHTML = ''; unique.forEach(p => { const o=document.createElement('option'); o.value=p; o.textContent=p; filtroPeriodo.appendChild(o); }); const recent = selectMostRecentPeriod(dadosPlanilha, periodoFieldName); if(recent) filtroPeriodo.value = recent; }
+        const sO=new Set(), sU=new Set(), sS=new Set(); dadosPlanilha.forEach(r=>{ const orig = r.origem || r.ORIGEM || r.Origem || ''; const uni = r.unidade_judiciaria || r.UNIDADE_JUDICIARIA || r.unidade || ''; const sta = r.mudança_tarefa || r.mudanca_tarefa || r.mudanca || ''; if(orig) sO.add(String(orig)); if(uni) sU.add(String(uni)); if(sta) sS.add(String(sta)); }); buildList('origem', Array.from(sO).sort()); buildList('unidade', Array.from(sU).sort()); buildList('status', Array.from(sS).sort()); } } catch(e){ console.warn('Preload failed: ' + e.message); } })();
+
+/* função de voltar — já declarada antes de ser exposta no window */
+function voltarTelaInicial(){
+  hideSpinner();
+  painel.classList.add('hidden');
+  telaInicial.classList.remove('hidden');
+
+  const s = document.getElementById('senhaUsuario');
+  if(s) s.value = '';
+
+  erroEntrada.classList.add('hidden');
+
+  ['origem','unidade','status'].forEach(k=>{
+    const el = document.getElementById('toggle-'+k);
+    if(el){
+      if(k==='origem') el.textContent='Todos';
+      else if(k==='unidade') el.textContent='Unidade';
+      else el.textContent='Status';
+    }
+    document.querySelectorAll(`#list-${k} input[type=checkbox]`).forEach(ch=>ch.checked=false);
+  });
+
+  filtros = { origem:new Set(), unidade:new Set(), status:new Set() };
+  tabelaProcessos.innerHTML='';
+  if(evolMin) evolMin.value=0;
+  if(evolMax) evolMax.value=100;
+  if(evMinLabel) evMinLabel.textContent='0';
+  if(evMaxLabel) evMaxLabel.textContent='100';
+
+  currentView=null;
+  usuarioEntrada='';
+}
+
+window.entrarPainel = entrarPainel;
+window.voltarTelaInicial = voltarTelaInicial;
+window.openDropdown = openDropdown;
+window.searchDropdown = searchDropdown;
+window.toggleAll = toggleAll;
+</script>
+</body>
+</html>
